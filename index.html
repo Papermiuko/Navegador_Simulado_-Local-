@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Navegador Simulado (Local, FX)</title>
+  <style>
+    :root{
+      --bg:#0b0b10; --panel:#f7f7fb; --text:#0b1220; --muted:#6b7280;
+      --border:#e5e7eb; --accent:#7c3aed; --link:#7c3aed; --shadow:0 10px 30px rgba(2,6,23,.10);
+      --blue:#4285F4; --red:#DB4437; --yellow:#F4B400; --green:#0F9D58;
+    }
+    *{box-sizing:border-box} html,body{height:100%}
+    body{margin:0;color:var(--text);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Inter,Arial;background:var(--bg);overflow-x:hidden}
+
+    /* Canvas fondo */
+    #fx{position:fixed;inset:0;width:100%;height:100%;z-index:-1;display:block;filter:saturate(120%) blur(.3px)}
+
+    /* Topbar */
+    .topbar{position:sticky;top:0;z-index:1000;backdrop-filter:saturate(120%) blur(6px);
+      background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(250,250,254,.88));
+      border-bottom:1px solid rgba(229,231,235,.8);padding:10px 12px;box-shadow:0 2px 14px rgba(2,6,23,.08)}
+    .toprow{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}
+
+    /* Marca izquierda */
+    .brand{font-weight:800;letter-spacing:.2px;font-size:28px;display:flex;gap:2px;user-select:none}
+    .b1{color:var(--blue)} .b2{color:var(--red)} .b3{color:var(--yellow)} .b4{color:var(--blue)}
+    .b5{color:var(--green)} .b6{color:var(--red)} .b7{color:var(--yellow)} .b8{color:var(--blue)} .b9{color:var(--green)}
+
+    /* Buscador */
+    .searchwrap{position:relative}
+    .address{display:flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--border);
+      border-radius:14px;padding:6px 8px;box-shadow:var(--shadow);transition:border-color .15s,box-shadow .2s,transform .15s}
+    .address:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px rgba(124,58,237,.12),var(--shadow);transform:translateY(-1px)}
+    .address input{flex:1;border:0;outline:0;background:transparent;color:var(--text);font-size:14px;padding:10px 6px}
+    .btn{padding:8px 14px;border:1px solid var(--border);border-radius:10px;background:#fff;cursor:pointer;transition:transform .15s,box-shadow .15s}
+    .btn:hover{transform:translateY(-1px);box-shadow:0 8px 18px rgba(0,0,0,.08)}
+
+    /* Sugerencias */
+    .suggest{position:absolute;left:0;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--border);
+      border-radius:12px;overflow:hidden;box-shadow:var(--shadow);display:none;z-index:2000}
+    .suggest.visible{display:block}
+    .s-item{padding:10px 12px;cursor:pointer;display:flex;gap:8px;transition:background .12s,transform .12s}
+    .s-item:hover,.s-item.active{background:#f2efff;transform:translateX(2px)}
+    .s-item .q{flex:1}
+
+    /* Layout y resultados */
+    .content{min-height:calc(100vh - 70px)}
+    .home{display:grid;place-items:start center;padding:12px 24px 24px}
+    .card{max-width:880px;width:100%;background:rgba(255,255,255,.98);border:1px solid var(--border);
+      border-radius:16px;padding:28px;box-shadow:0 10px 40px rgba(2,6,23,.12);margin-top:8px}
+    .results{padding:10px 22px 26px;max-width:980px;margin:12px auto 0}
+    .result-item{background:#fff;border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin:12px 0;
+      box-shadow:0 8px 28px rgba(2,6,23,.08);transition:transform .15s,box-shadow .15s}
+    .result-item:hover{transform:translateY(-2px);box-shadow:0 16px 40px rgba(2,6,23,.12)}
+    .result-item h3{margin:0 0 6px;font-size:16px;font-weight:700}
+    .result-item .url{color:var(--link);font-size:12px}
+    .result-item .snippet{color:var(--muted);margin-top:6px}
+    .chip{color:var(--muted);font-size:12px}
+  </style>
+</head>
+<body>
+  <!-- Fondo animado -->
+  <canvas id="fx"></canvas>
+
+  <div class="topbar">
+    <div class="toprow">
+      <!-- Marca izquierda con colores estilo Google -->
+      <div class="brand" aria-label="NAVEGADOR">
+        <span class="b1">N</span><span class="b3">A</span><span class="b4">V</span><span class="b5">E</span><span class="b6">G</span><span class="b7">A</span><span class="b8">D</span><span class="b9">OR</span>
+      </div>
+
+      <!-- Buscador -->
+      <form id="bar" class="searchwrap" autocomplete="off">
+        <div class="address">
+          <!-- 👇 sin lupa aquí -->
+          <input id="address" placeholder="Escribe una URL o una palabra local (ej. typescript, docker compose)..." />
+          <!-- 👇 lupa movida al botón -->
+          <button class="btn" type="submit">🔎 Ir</button>
+        </div>
+        <div id="suggest" class="suggest" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+
+  <main class="content">
+    <section id="home" class="home">
+      <div class="card">
+        <h1>Navegador Simulado (Local)</h1>
+        <p>Sugerencias locales (10 términos) y resultados desde un índice offline. Sin Internet.</p>
+        <p class="chip">Términos: <b>react native</b>, <b>typescript</b>, <b>expo</b>, <b>css grid</b>, <b>fetch api</b>, <b>python flask</b>, <b>docker compose</b>, <b>kubernetes pods</b>, <b>java spring</b>, <b>git branches</b>.</p>
+      </div>
+    </section>
+    <section id="results" class="results" hidden></section>
+  </main>
+
+  <script>
+    /* ==== LÓGICA EXISTENTE (SIN CAMBIOS) ==== */
+    const bar = document.getElementById('bar');
+    const address = document.getElementById('address');
+    const suggestBox = document.getElementById('suggest');
+    const homeEl = document.getElementById('home');
+    const resultsEl = document.getElementById('results');
+
+    const SUGGESTIONS = [
+      'react native','typescript','expo','css grid','fetch api',
+      'python flask','docker compose','kubernetes pods','java spring','git branches'
+    ];
+    const SEARCH_INDEX = [
+      { title:'React Native - Componentes básicos', url:'#react-native-components', snippet:'Introducción a View, Text, Image y estilos.', tags:['react native','mobile','ui'] },
+      { title:'React Native - Navegación', url:'#react-native-nav', snippet:'Patrones de navegación y stacks.', tags:['react native','navigation'] },
+      { title:'TypeScript - Tipos esenciales', url:'#ts-types', snippet:'Tipos primitivos, interfaces y genéricos.', tags:['typescript','lang'] },
+      { title:'TypeScript - Configuración tsconfig', url:'#tsconfig', snippet:'Opciones clave para proyectos robustos.', tags:['typescript','config'] },
+      { title:'Expo - Estructura de proyecto', url:'#expo-structure', snippet:'Entradas, assets y EAS.', tags:['expo','react native'] },
+      { title:'CSS Grid - Layout responsivo', url:'#css-grid', snippet:'Plantillas y áreas para crear grids.', tags:['css grid','css','layout'] },
+      { title:'Fetch API - Fundamentos', url:'#fetch-api', snippet:'Cómo hacer requests y manejar respuestas.', tags:['fetch api','web','http'] },
+      { title:'Flask - Rutas y vistas', url:'#flask-routes', snippet:'Creación de endpoints en Python Flask.', tags:['python flask','backend','python'] },
+      { title:'Docker Compose - Servicios y redes', url:'#compose-services', snippet:'Orquesta múltiples contenedores.', tags:['docker compose','devops'] },
+      { title:'Kubernetes - Pods y despliegue', url:'#k8s-pods', snippet:'Unidades mínimas y deployment básico.', tags:['kubernetes pods','k8s','ops'] },
+      { title:'Spring - Inyección de dependencias', url:'#spring-di', snippet:'Anotaciones y ciclo de vida.', tags:['java spring','backend','java'] },
+      { title:'Git - Ramas en práctica', url:'#git-branches', snippet:'Flujos de trabajo con feature branches.', tags:['git branches','git','vcs'] }
+    ];
+
+    const isLikelyURL = (input) => { if (!input) return false; const hasSpaces=/\s/.test(input); const looksLikeDomain=/\.[a-z]{2,}$/i.test(input); const hasScheme=/^[a-z]+:\/\//i.test(input); return !hasSpaces && (looksLikeDomain || hasScheme); };
+    const normalizeURL = (input) => /^[a-z]+:\/\//i.test(input) ? input : `https://${input}`;
+    const escapeHtml = (s) => s.replace(/[&<>"]+/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const highlight = (text, q) => { if (!q) return text; const esc=(s)=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); return text.replace(new RegExp(esc(q),'ig'), m=>`<b>${m}</b>`); };
+
+    let sIndex = -1;
+    function showSuggestions(list, q){
+      if (!list.length) { hideSuggestions(); return; }
+      sIndex = -1;
+      suggestBox.innerHTML = list.slice(0,8).map((t,i)=>
+        `<div class="s-item" data-i="${i}" data-value="${t}"><span class="q">${highlight(t, q)}</span></div>`
+      ).join('');
+      suggestBox.classList.add('visible');
+      [...suggestBox.children].forEach(el=>{
+        el.addEventListener('pointerdown', (ev)=>{ ev.preventDefault(); commitSuggestion(parseInt(el.dataset.i,10)); });
+      });
+    }
+    function hideSuggestions(){ suggestBox.classList.remove('visible'); suggestBox.innerHTML=''; sIndex=-1; }
+    function moveActive(dir){ const items=[...suggestBox.children]; if(!items.length) return; sIndex=(sIndex+dir+items.length)%items.length; items.forEach((el,i)=>el.classList.toggle('active', i===sIndex)); }
+    function commitSuggestion(i){ const items=[...suggestBox.children]; if(i<0||i>=items.length) return; const val = items[i].getAttribute('data-value') || items[i].textContent; address.value = val; hideSuggestions(); renderResults(val); }
+    function updateSuggestions(){ const raw=address.value.trim(); const q=raw.toLowerCase(); if (!q || isLikelyURL(q)) { hideSuggestions(); return; } const list=SUGGESTIONS.filter(s=>s.toLowerCase().includes(q)); showSuggestions(list,q); }
+    address.addEventListener('input', updateSuggestions);
+    address.addEventListener('keyup', updateSuggestions);
+    address.addEventListener('keydown', (e)=>{ if (!suggestBox.classList.contains('visible')) return; if (e.key==='ArrowDown'){e.preventDefault();moveActive(+1);} else if (e.key==='ArrowUp'){e.preventDefault();moveActive(-1);} else if (e.key==='Enter' && sIndex>=0){e.preventDefault();commitSuggestion(sIndex);} else if (e.key==='Escape'){hideSuggestions();} });
+    document.addEventListener('pointerdown', (e)=>{ if (!e.target.closest('#bar')) hideSuggestions(); });
+
+    function score(q, item){ const terms=q.toLowerCase().split(/\s+/).filter(Boolean); const hay=(item.title+' '+item.snippet+' '+(item.tags||[]).join(' ')).toLowerCase(); let s=0; for(const t of terms) if(hay.includes(t)) s++; if(item.title.toLowerCase().includes(q.toLowerCase())) s++; return s; }
+    function renderResults(q){
+      homeEl.hidden = true; resultsEl.hidden = false;
+      const rows = SEARCH_INDEX.map(it=>({...it,_s:score(q,it)})).filter(it=>it._s>0).sort((a,b)=>b._s-a._s).slice(0,10);
+      resultsEl.innerHTML = `<div class="chip">Resultados locales para <b>“${escapeHtml(q)}”</b></div>`;
+      if (!rows.length){ resultsEl.innerHTML += `<p class="chip">Sin coincidencias.</p>`; return; }
+      resultsEl.innerHTML += rows.map(r => `<div class="result-item"><h3>${r.title}</h3><div class="url">${r.url}</div><div class="snippet">${r.snippet}</div></div>`).join('');
+    }
+    bar.addEventListener('submit', (e)=>{ e.preventDefault(); const raw=(address.value||'').trim(); if(!raw) return; if (isLikelyURL(raw)) window.open(normalizeURL(raw),'_blank'); else renderResults(raw); });
+
+    /* ==== EFECTO FONDO (más rápido) ==== */
+    (() => {
+      const c = document.getElementById('fx'); const ctx = c.getContext('2d');
+      let w,h,dpr;
+      function resize(){ dpr=Math.min(window.devicePixelRatio||1,2); w=c.clientWidth; h=c.clientHeight; c.width=w*dpr; c.height=h*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); }
+      window.addEventListener('resize', resize, {passive:true}); resize();
+
+      const N=18;
+      const SPEED=0.45; /* antes 0.25 – ahora más rápido */
+      const orbs = Array.from({length:N},()=>({
+        x: Math.random()*w, y: Math.random()*h,
+        r: 60 + Math.random()*140,
+        vx: (Math.random()*2-1)*SPEED,
+        vy: (Math.random()*2-1)*SPEED,
+        hue: 260 + Math.random()*80
+      }));
+
+      function step(){
+        ctx.clearRect(0,0,w,h);
+        const g = ctx.createRadialGradient(w*0.7,h*0.3,80,w*0.5,h*0.6,Math.max(w,h));
+        g.addColorStop(0,'rgba(124,58,237,0.25)'); g.addColorStop(1,'rgba(11,11,16,0.0)');
+        ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+
+        orbs.forEach(o=>{
+          o.x+=o.vx; o.y+=o.vy;
+          if (o.x < -o.r) o.x = w + o.r; if (o.x > w + o.r) o.x = -o.r;
+          if (o.y < -o.r) o.y = h + o.r; if (o.y > h + o.r) o.y = -o.r;
+          const grd=ctx.createRadialGradient(o.x,o.y,o.r*.1,o.x,o.y,o.r);
+          grd.addColorStop(0,`hsla(${o.hue},90%,60%,0.25)`); grd.addColorStop(1,`hsla(${o.hue+30},90%,50%,0)`);
+          ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(o.x,o.y,o.r,0,Math.PI*2); ctx.fill();
+        });
+        requestAnimationFrame(step);
+      }
+      step();
+    })();
+  </script>
+</body>
+</html>
